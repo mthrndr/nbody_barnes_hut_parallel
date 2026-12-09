@@ -14,7 +14,7 @@ def generate_bodies(
 ) -> None:
     rng = random.Random(seed)
     with open(filename, mode="w", newline="") as f:
-        writer = csv.writer(f)
+        writer = csv.writer(f, delimiter=" ", lineterminator="\n")
         for _ in range(num_bodies):
             x = rng.uniform(-box_radius, box_radius)
             y = rng.uniform(-box_radius, box_radius)
