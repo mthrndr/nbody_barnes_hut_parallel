@@ -4,4 +4,6 @@ version:       0.1.0.0
 
 executable nbody_barnes_hut
   main-is:       nbody_barnes_hut.hs
-  build-depends: base, vector, parallel
+  build-depends: base, parallel
+  default-language: Haskell2010
+  ghc-options: -O2 -threaded -rtsopts -Wall
