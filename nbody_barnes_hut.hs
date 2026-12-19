@@ -207,17 +207,23 @@ traverseOctree width bodyPos (Branch branchMass branchCom branchOctants)
 -- Too far, treat as single node
   | widthSqrd < thetaSqrd * distSqrd = massAcceleration branchCom branchMass bodyPos
 -- Recurse and fold accelerations together
-  | otherwise = foldl' (\accum octant -> tripleAdd accum (traverseOctree (width/2) bodyPos octant)) tripleZero branchOctants
+  | otherwise = foldl' accAccel tripleZero branchOctants
   where
     thetaSqrd = theta * theta
     widthSqrd = width * width
     distSqrd = tripleSquaredLength (tripleSub branchCom bodyPos)
+    accAccel accum octant = tripleAdd accum (octantAccel octant)
+    octantAccel octant = traverseOctree (width/2) bodyPos octant
 
 -- The parallelized function to call traverseOctree.
--- Takes in the size of the chunks, top node width, current octree
+-- Takes in the size of the chunks, top node width, current octree and a list
+-- of bodies to update
 -- Returns updated List of Bodies
--- updateAcceleration :: Int -> Double -> Octree -> [Body] -> [Body]
--- updateAcceleration chunkSize w tree bodies =
+updateAcceleration :: Int -> Double -> Octree -> [Body] -> [Body]
+updateAcceleration chunkSize width tree bodies =
+  withStrategy (parListChunk chunkSize rseq) (map updateBody bodies)
+  where
+    updateBody body = body { acc = traverseOctree width body.pos tree }
 
 main :: IO ()
 main = do
@@ -233,6 +239,10 @@ main = do
       putStrLn $ "parallelBuilderDepth: " ++ show parallelBuilderDepth
       putStrLn $ "traversalChunkSize: " ++ show traversalChunkSize
       putStrLn $ "Center: " ++ show center ++ ", width: " ++ show width
-      -- print tree
+      mapM_ print (take 5 (map acc bodies))
+      let tree = buildOctree center width bodies
+          updatedBodies = updateAcceleration traversalChunkSize width tree bodies
+      mapM_ print (take 5 (map acc updatedBodies))
+   
     _ -> putStrLn ("Usage: nbody_barnes_hut <bodies.csv> "
                    ++ "<parallelBuilderDepth> <traversalChunkSize>")
