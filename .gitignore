@@ -1,2 +1,4 @@
 /dist-newstyle/
-bodies.csv
+*.csv
+*.txt
+*.eventlog

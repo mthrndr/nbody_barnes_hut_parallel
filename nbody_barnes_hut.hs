@@ -3,36 +3,9 @@
 {-# LANGUAGE DeriveFoldable #-}
 
 import System.Environment (getArgs)
-import Control.Parallel.Strategies (withStrategy, parListChunk, rseq)
+import Control.Parallel.Strategies (withStrategy, parListChunk, rseq, rpar, runEval)
 
-data Triple = Triple
-  { x :: !Double
-  , y :: !Double
-  , z :: !Double
-  } deriving (Show, Eq)
-
--- Adds together two Triples
-tripleAdd :: Triple -> Triple -> Triple
-tripleAdd (Triple ax ay az) (Triple bx by bz) = Triple (ax+bx) (ay+by) (az+bz)
-
--- Subtracts one Triple from another
-tripleSub :: Triple -> Triple -> Triple
-tripleSub (Triple ax ay az) (Triple bx by bz) = Triple (ax-bx) (ay-by) (az-bz)
-
--- Scales a Triple by a double
-tripleScale :: Double -> Triple -> Triple
-tripleScale scalar (Triple px py pz) = Triple (px*scalar) (py*scalar) (pz*scalar)
-
--- Gives the squared length of a triple vector
-tripleSquaredLength :: Triple -> Double
-tripleSquaredLength (Triple px py pz) = px * px + py * py + pz * pz
-
-data Body = Body
-  { pos :: !Triple
-  , vel :: !Triple
-  , acc :: !Triple
-  , mass :: !Double
-  } deriving (Show, Eq)
+import Nbody_common
 
 data Octants a = Octants !a !a !a !a !a !a !a !a
   deriving (Show, Eq, Foldable)
@@ -46,38 +19,28 @@ data Octree
     , octants :: !(Octants Octree)
     } deriving (Show, Eq)
 
+-- Mass of a node
+nodeMass :: Octree -> Double
+nodeMass Empty = 0
+nodeMass (Leaf body) = body.mass
+nodeMass (Branch m _ _) = m
+
+-- Center of mass of a node
+nodeCom :: Octree -> Triple
+nodeCom Empty = tripleZero
+nodeCom (Leaf body) = body.pos
+nodeCom (Branch _ com _) = com
+
 -- Some constants
 -- Minimum width to prevent infinite recursion on octree building
 minWidth :: Double
 minWidth = 1e-9
-g :: Double
-g = 1
 theta :: Double
-theta =  0.5
-eps :: Double
-eps = 1
-dt :: Double
-dt = 0.01
--- For use in empty triples
-tripleZero :: Triple
-tripleZero = Triple 0 0 0
+theta =  0
 -- Empty branch for use in Octree construction
 emptyBranch :: Octree
 emptyBranch =
   Branch 0 tripleZero (Octants Empty Empty Empty Empty Empty Empty Empty Empty)
-
--- Note that acceleration Triple is initialized to zero
-parseBody :: String -> Body
-parseBody line =
-  case map read (words line) of
-    [px, py, pz, vx, vy, vz, m]
-      | m > 0 -> Body (Triple px py pz) (Triple vx vy vz) tripleZero m
-      | otherwise -> error ("Invalid mass: " ++ line)
-    _ -> error ("Invalid row: " ++ line)
-
--- Takes in the input of CSVs and turns them into a List of Bodies
-parseCSV :: String -> [Body]
-parseCSV csv = map parseBody (lines csv)
 
 -- Determine starting center and max width
 maxSize :: [Body] -> (Triple, Double)
@@ -118,7 +81,7 @@ octantIndex (Triple cx cy cz) (Triple px py pz) =
 -- Takes two positions and their masses, and outputs the weighted center
 weightedCenter :: Triple -> Double -> Triple -> Double -> Triple
 weightedCenter pos1 mass1 pos2 mass2 =
-  tripleScale invTotalMass (tripleAdd scaledPos1 scaledPos2)
+  tripleScale invTotalMass (scaledPos1 `tripleAdd` scaledPos2)
   where
     invTotalMass = 1/(mass1 + mass2)
     scaledPos1 = (tripleScale mass1 pos1)
@@ -138,14 +101,53 @@ modifyOctant idx f (Octants o0 o1 o2 o3 o4 o5 o6 o7) = case idx of
    7 -> Octants o0 o1 o2 o3 o4 o5 o6 (f o7)
    _ -> error "index out of bounds"
 
+
+-- Uses modifyOctant to insert a single body into its relevant octant
+addBody :: Triple -> Octants [Body] -> Body -> Octants [Body]
+addBody center subOctants body =
+  modifyOctant (octantIndex center body.pos) (body :) subOctants
+
 -- Break a list of bodies into the respective 8 octants
 -- Takes in the starting center and the list of bodies
 -- Returns an Octant of that list of bodies in their respective Octant
--- subdivideBodiesToOctant :: Triple -> [Body] -> Octants ([Body])
+subdivideBodiesToOctant :: Triple -> [Body] -> Octants [Body]
+subdivideBodiesToOctant center bodies = foldl' (addBody center) emptyOctants bodies
+  where
+    emptyOctants = Octants [] [] [] [] [] [] [] []
 
 -- Divides the octree if depth is greater than 0 and recursively calls itself
 -- If depth is 0 call buildOctree on List of Bodies
--- buildOctreeParallel :: Int -> Triple -> Double -> [Body] -> Octree
+buildOctreeParallel :: Int -> Triple -> Double -> [Body] -> Octree
+buildOctreeParallel _ _ _ [] = Empty
+buildOctreeParallel _ _ _ [body] = Leaf body
+buildOctreeParallel depth center width bodies
+  -- Reached base depth, call recursive
+  | depth <= 0 = buildOctree center width bodies
+  | otherwise  = Branch totalMass com children
+  where
+    Octants b0 b1 b2 b3 b4 b5 b6 b7 = subdivideBodiesToOctant center bodies
+
+    buildChild idx octant =
+      buildOctreeParallel (depth - 1) (subCenter center width idx)
+                          (width / 2) octant
+
+    -- Spark every child before the strict Octants forces them
+    children = runEval $ do
+      t0 <- rpar (buildChild 0 b0)
+      t1 <- rpar (buildChild 1 b1)
+      t2 <- rpar (buildChild 2 b2)
+      t3 <- rpar (buildChild 3 b3)
+      t4 <- rpar (buildChild 4 b4)
+      t5 <- rpar (buildChild 5 b5)
+      t6 <- rpar (buildChild 6 b6)
+      t7 <- rpar (buildChild 7 b7)
+      return (Octants t0 t1 t2 t3 t4 t5 t6 t7)
+
+    totalMass = foldl' (\total child -> total + nodeMass child) 0 children
+    weightedSum = foldl' addWeighted tripleZero children
+    addWeighted total child =
+      tripleAdd total (tripleScale (nodeMass child) (nodeCom child))
+    com = tripleScale (1 / totalMass) weightedSum
 
 -- Starts the octree
 -- Takes in the starting center and width as well as the List of Bodies, and
@@ -225,24 +227,71 @@ updateAcceleration chunkSize width tree bodies =
   where
     updateBody body = body { acc = traverseOctree width body.pos tree }
 
+-- A full step through leapfrog integration
+-- Takes in chunk size, build parallel depth, and a list of bodies
+-- Returns the list of bodies after a step of the loop
+leapfrogStep :: Int -> Int -> [Body] -> [Body]
+leapfrogStep chunkSize parallelBuildDepth bodies = secondVelocityBodies
+  where
+    firstVelocityBodies = map updateVelocity bodies
+    positionBodies = map updatePosition firstVelocityBodies
+    (center, width) = maxSize positionBodies
+    octree = buildOctreeParallel parallelBuildDepth center width positionBodies
+    accelerationBodies = updateAcceleration chunkSize width octree positionBodies
+    secondVelocityBodies = map updateVelocity accelerationBodies
+ 
+-- Iterates through the loop n times
+-- Takes in chunk size, number of loop steps, and a list of bodies
+-- Returns the list of bodies after n steps of the loop
+loop :: Int -> Int -> Int -> [Body] -> [Body]
+loop chunkSize parallelBuildDepth n bodies
+-- End of the loop, base case
+  | n <= 0 = bodies
+-- standard loop
+  | otherwise = foldr seq () nextState `seq` loop parallelBuildDepth chunkSize (n-1) nextState
+  where
+    nextState = leapfrogStep chunkSize parallelBuildDepth bodies
+
+-- Iterates through the loop and saves a snapshot every stepsPerSnapshot loops
+-- for a total of snapshotCount snapshots
+-- Takes in the chunksize for acceleration, parallelBuildDepth, number of loop steps per snapshot,
+-- total number of snapshots, and a list of bodies
+-- Returns a list of lists of bodies, where each list is one snapshot
+getLoopSnapshots :: Int -> Int -> Int -> Int -> [Body] -> [[Body]]
+getLoopSnapshots chunkSize parallelBuildDepth stepsPerSnapshot snapshotCount bodies
+-- Base case
+  | snapshotCount <= 0 = []
+-- Recurse, and call loop stepsPerSnapshot amount of times
+  | otherwise = 
+    bodies : getLoopSnapshots chunkSize parallelBuildDepth stepsPerSnapshot (snapshotCount -1)
+              (loop chunkSize parallelBuildDepth stepsPerSnapshot bodies)
+
 main :: IO ()
 main = do
   args <- getArgs
   case args of
-    [csvPath, depthStr, chunkStr] -> do
+    [csvPath, depthStr, chunkStr, stepsStr, snapshotsStr] -> do
       let parallelBuilderDepth = read depthStr :: Int
           traversalChunkSize = read chunkStr :: Int
+          stepsPerSnapshot = read stepsStr :: Int
+          snapshotCount = read snapshotsStr :: Int
       contents <- readFile csvPath
       let bodies = parseCSV contents
           (center, width) = maxSize bodies
       putStrLn $ "Bodies: " ++ show (length bodies)
       putStrLn $ "parallelBuilderDepth: " ++ show parallelBuilderDepth
       putStrLn $ "traversalChunkSize: " ++ show traversalChunkSize
+      putStrLn $ "stepsPerSnapshot: " ++ show stepsPerSnapshot
+      putStrLn $ "snapshotCount: " ++ show snapshotCount
       putStrLn $ "Center: " ++ show center ++ ", width: " ++ show width
-      mapM_ print (take 5 (map acc bodies))
+
+      -- Initial acceleration required for getLoopSnapshots
       let tree = buildOctree center width bodies
           updatedBodies = updateAcceleration traversalChunkSize width tree bodies
-      mapM_ print (take 5 (map acc updatedBodies))
+
+      -- Take the list of lists of bodies and turn them into actual output
+      let snapshots = getLoopSnapshots traversalChunkSize parallelBuilderDepth stepsPerSnapshot snapshotCount updatedBodies
+      writeFile "frames.txt" (unlines (concat (zipWith bodiesToStrings [0 ..] snapshots)))
    
     _ -> putStrLn ("Usage: nbody_barnes_hut <bodies.csv> "
-                   ++ "<parallelBuilderDepth> <traversalChunkSize>")
+                   ++ "<parallelBuilderDepth> <traversalChunkSize> <stepsPerSnapshot> <snapshotCount>")
