@@ -37,7 +37,7 @@ data Body = Body
 g :: Double
 g = 1
 eps :: Double
-eps = 1e-4
+eps = 1
 dt :: Double
 dt = 0.01
 -- For use in empty triples

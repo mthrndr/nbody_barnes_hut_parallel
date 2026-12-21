@@ -36,7 +36,7 @@ nodeCom (Branch _ com _) = com
 minWidth :: Double
 minWidth = 1e-9
 theta :: Double
-theta =  0
+theta =  0.5
 -- Empty branch for use in Octree construction
 emptyBranch :: Octree
 emptyBranch =
@@ -205,8 +205,7 @@ traverseOctree _ bodyPos (Leaf leafBody)
   | leafBody.pos == bodyPos = tripleZero
   | otherwise = massAcceleration leafBody.pos leafBody.mass bodyPos
 -- Branch node
-traverseOctree width bodyPos (Branch branchMass branchCom branchOctants)
--- Too far, treat as single node
+traverseOctree width bodyPos (Branch branchMass branchCom branchOctants) -- Too far, treat as single node
   | widthSqrd < thetaSqrd * distSqrd = massAcceleration branchCom branchMass bodyPos
 -- Recurse and fold accelerations together
   | otherwise = foldl' accAccel tripleZero branchOctants
