@@ -109,3 +109,26 @@ def newest(folder, pattern="*.txt", contains=None):
         return None
     files = [p for p in folder.glob(pattern) if contains is None or contains in p.name]
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
+
+
+def git_info():
+    """The commit the results were made with, and whether the Haskell sources
+    had uncommitted changes (then the commit alone does not identify the code)."""
+    import subprocess
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.strip()
+        changes = subprocess.run(["git", "status", "--porcelain", "--", "src",
+                                  "nbody_barnes_hut.cabal"], cwd=ROOT,
+                                 capture_output=True, text=True, check=True).stdout.strip()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return {"commit": None}
+    return {"commit": commit, "uncommitted_source_changes": bool(changes)}
+
+
+def check_results_name(value):
+    """Folder names under outputs/bench/; may contain / for groups (final/B1)."""
+    parts = Path(value).parts
+    if not value or Path(value).is_absolute() or ".." in parts:
+        return "use a relative name such as final/B1_cores (no .. or leading /)"
+    return None

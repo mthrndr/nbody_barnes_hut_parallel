@@ -4,6 +4,9 @@
     uv run nbody.py run barnes-hut|simple         run the Haskell simulation
     uv run nbody.py compare [REFERENCE TEST]      compare two runs
     uv run nbody.py visualize [FRAMES]            animate a run
+    uv run nbody.py bench --vary NAME=VALUES      timing sweeps (see bench --help)
+    uv run nbody.py plot [BENCH_FOLDER]           chart a bench sweep
+    uv run nbody.py accuracy --theta VALUES       Barnes-Hut force error per theta
 
 Every value can be given as a flag; anything left out is asked for, with the
 default shown in brackets (press Enter to accept it). With -y, or when input
@@ -14,7 +17,7 @@ is not a terminal, all defaults are accepted without asking.
 import argparse
 import sys
 
-from nbody_tools import compare, generate, run, visualize
+from nbody_tools import accuracy, bench, compare, generate, plot, run, visualize
 from nbody_tools.common import Prompter
 
 KINDS = {"generate": list(generate.GENERATORS), "run": ["barnes-hut", "simple"]}
@@ -46,6 +49,9 @@ def main():
     run.add_arguments(commands, common)
     compare.add_arguments(commands, common)
     visualize.add_arguments(commands, common)
+    bench.add_arguments(commands, common)
+    plot.add_arguments(commands, common)
+    accuracy.add_arguments(commands, common)
 
     args = parser.parse_args(ask_kind(sys.argv[1:]))
     p = Prompter(args.yes)
@@ -58,6 +64,12 @@ def main():
             compare.compare(p, args)
         elif args.command == "visualize":
             visualize.visualize(p, args)
+        elif args.command == "bench":
+            bench.bench(p, args)
+        elif args.command == "plot":
+            plot.plot(p, args)
+        elif args.command == "accuracy":
+            accuracy.accuracy(p, args)
     except (KeyboardInterrupt, EOFError):
         sys.exit("\ncancelled")
 
