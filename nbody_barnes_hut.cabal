@@ -2,16 +2,9 @@ cabal-version: 3.0
 name:          nbody-barnes-hut
 version:       0.1.0.0
 
-executable nbody_barnes_hut
-  main-is:       nbody_barnes_hut.hs
-  other-modules: Nbody_common
+executable nbody
+  main-is:       Nbody.hs
+  other-modules: BarnesHut, Common, Simple
   build-depends: base, parallel
-  default-language: Haskell2010
-  ghc-options: -O2 -threaded -rtsopts -Wall
-
-executable nbody_simple
-  main-is:       nbody_simple.hs
-  other-modules: Nbody_common
-  build-depends: base
   default-language: Haskell2010
   ghc-options: -O2 -threaded -rtsopts -Wall

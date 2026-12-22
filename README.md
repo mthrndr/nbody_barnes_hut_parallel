@@ -41,3 +41,6 @@ The following files were generated entirely using AI:
 - `make_solar_bodies.py`
 - `generate_bodies.py`
 - `compare_frames.py`
+
+Additionally, the entirety of the flag handling `within Nbody.hs` was also
+generated. This section is denoted by comments near the beggining of the file.

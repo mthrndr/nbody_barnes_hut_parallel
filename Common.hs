@@ -1,11 +1,10 @@
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE NoFieldSelectors #-}
 
-module Nbody_common
+module Common
 ( Triple (..), Body(..)
 , tripleAdd, tripleSub, tripleScale, tripleSquaredLength, tripleZero
-, updateVelocity, updatePosition
-, parseCSV, bodiesToStrings
-, g, eps, dt
+, g, Implementation (..), Settings (..)
 ) where
 
 data Triple = Triple !Double !Double !Double deriving (Show, Eq)
@@ -33,49 +32,26 @@ data Body = Body
   , mass :: !Double
   } deriving (Show, Eq)
 
--- Constants
-g :: Double
-g = 1
-eps :: Double
-eps = 1
-dt :: Double
-dt = 0.01
 -- For use in empty triples
 tripleZero :: Triple
 tripleZero = Triple 0 0 0
 
--- Note that acceleration Triple is initialized to zero
-parseBody :: String -> Body
-parseBody line =
-  case map read (words line) of
-    [px, py, pz, vx, vy, vz, m]
-      | m > 0 -> Body (Triple px py pz) (Triple vx vy vz) tripleZero m
-      | otherwise -> error ("Invalid mass: " ++ line)
-    _ -> error ("Invalid row: " ++ line)
+-- Constants
+g :: Double
+g = 1
 
--- Takes in the input of CSVs and turns them into a List of Bodies
-parseCSV :: String -> [Body]
-parseCSV csv = map parseBody (lines csv)
+-- Which implementation is being used
+data Implementation = BarnesHut | Simple deriving (Show, Eq)
 
--- Updates velocity of a single body by half a timestep
--- Takes in a body
--- Returns a body
-updateVelocity :: Body -> Body
-updateVelocity body = body { vel = body.vel `tripleAdd` ( (dt/2) `tripleScale` body.acc) }
-
--- Updates position of a single body by a timestep
--- Takes in a body
--- Returns a body
-updatePosition :: Body -> Body
-updatePosition body = body { pos = body.pos `tripleAdd` (dt `tripleScale` body.vel) }
-
--- Bodies to text
--- Used for saving as output
--- Takes in the snapshot id, list of bodies
--- returns a list of strings
-bodiesToStrings :: Int -> [Body] -> [String]
-bodiesToStrings snapshotIdx bodies = 
-  [ unwords [show snapshotIdx, show px, show py, show pz, show body.mass]
-  | body <- bodies
-  , let Triple px py pz = body.pos ]
-
+data Settings = Settings
+  { implementation :: !Implementation
+  , inputPath :: !FilePath
+  , outputPath :: !FilePath
+  , theta :: !Double
+  , eps :: !Double
+  , dt :: !Double
+  , parallelBuildDepth :: !Int
+  , chunkSize :: !Int
+  , steps :: !Int
+  , snapshots :: !Int
+  } deriving Show
