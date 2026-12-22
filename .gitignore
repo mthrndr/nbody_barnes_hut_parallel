@@ -1,4 +1,7 @@
 /dist-newstyle/
-*.csv
-*.txt
+__pycache__/
 *.eventlog
+outputs/
+inputs/*
+!inputs/solar.txt
+!inputs/solar.json

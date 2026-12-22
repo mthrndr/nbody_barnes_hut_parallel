@@ -1,10 +1,10 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 
--- Reference n-body simulation using direct O(n^2) summation.
--- Used as a golden comparison for the Barnes-Hut program. The acceleration
--- code here is written independently and shares nothing with it; only the
--- types, parsing, integration helpers, constants and output come from
--- Common.
+-- Reference accelerations by direct O(n^2) summation, selected with
+-- --implementation simple. Used as a golden comparison for Barnes-Hut: this
+-- acceleration code is written independently and shares nothing with
+-- BarnesHut.hs. The integrator, parsing and output in Nbody.hs, and the
+-- types in Common.hs, are shared by both implementations.
 
 module Simple (directAccelerations) where
 
