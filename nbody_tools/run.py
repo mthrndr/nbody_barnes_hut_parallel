@@ -17,7 +17,7 @@ from pathlib import Path
 from .common import (INPUTS, OUTPUTS, ROOT, existing_file, newest, non_negative,
                      positive, read_sidecar, rel, write_sidecar)
 
-# Must match defaultSettings in Nbody.hs
+# Must match defaultSettings in src/Nbody.hs
 DEFAULTS = {"theta": 0.5, "eps": 1.0, "dt": 0.01, "depth": 2, "chunk": 256,
             "steps": 5, "snapshots": 100}
 
