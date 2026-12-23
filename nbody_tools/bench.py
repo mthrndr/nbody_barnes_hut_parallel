@@ -171,6 +171,14 @@ def build_command(binary, config, input_path, stats_file):
     return command + ["+RTS", *rts, "-RTS"]
 
 
+def order(name):
+    """Sort key for a setting's values: sizes such as 64m by size (not as text)."""
+    if name != "A":
+        return lambda v: v
+    from .plot import size_value
+    return size_value
+
+
 def summarize(rows, varied_names):
     """One summary row per combination of the varied settings."""
     groups = {}
@@ -200,7 +208,7 @@ def summarize(rows, varied_names):
         for e in summary:
             reference = base.get(tuple(e[n] for n in others))
             e["speedup_vs_1_core"] = round(reference / e["wall_median_s"], 3) if reference else ""
-    summary.sort(key=lambda e: tuple(e[n] for n in varied_names))
+    summary.sort(key=lambda e: tuple(order(n)(e[n]) for n in varied_names))
     return summary
 
 
@@ -216,8 +224,8 @@ def write_csv(path, rows):
 def write_table(path, summary, row_name, col_name):
     """Grid of median wall times: one row per value of row_name, one column
     per value of col_name."""
-    rows = sorted({e[row_name] for e in summary})
-    cols = sorted({e[col_name] for e in summary})
+    rows = sorted({e[row_name] for e in summary}, key=order(row_name))
+    cols = sorted({e[col_name] for e in summary}, key=order(col_name))
     cell = {(e[row_name], e[col_name]): e["wall_median_s"] for e in summary}
     with open(path, "w", newline="") as f:
         writer = csv.writer(f)

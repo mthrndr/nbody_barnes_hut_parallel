@@ -5,3 +5,4 @@ outputs/
 inputs/*
 !inputs/solar.txt
 !inputs/solar.json
+!docs/profiling/*.eventlog
